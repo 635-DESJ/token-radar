@@ -72,6 +72,3 @@ screenshots, dossier_matches (byte-for-byte rebuild).
 - `screenshots/1-board.png` — the board; `2-detail.png` — rank 1 detail view;
   `3-filtered.png` — the Lending filter (1440x900 each, 138–196 KB)
 - `LICENSE` — MIT
-
-No account was registered, no wallet was connected, nothing was submitted, no money
-was spent, and nobody was contacted while building this entry.
