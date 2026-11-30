@@ -73,29 +73,5 @@ screenshots, dossier_matches (byte-for-byte rebuild).
   `3-filtered.png` — the Lending filter (1440x900 each, 138–196 KB)
 - `LICENSE` — MIT
 
-## What the user still has to do (nothing here is submitted)
-
-1. **Create a Solana wallet himself** (for example with `solana-keygen` or a wallet app)
-   and keep the private key / seed phrase to himself — never send it to anyone, including
-   the assistant. The wallet is the make.fun account and the payout address.
-2. **Create a public GitHub repository** under his own account (after 2026-11-14, which
-   it is), commit this work under his own identity, and push it. Or enter a source
-   bundle instead (`makefun init --license MIT --keypair <wallet>` anchors the first
-   commit). If his make.fun account has no GitHub login linked, commit
-   `.makefun/owner.json` containing `{"wallet": "<his wallet address>"}`.
-3. **Bundle the transcripts** (from the top-level agent, after the build agent's run
-   has finished, so its usage rows are written): copy the usage rows out of muse.db
-   for the parent and subagent sessions, then run
-   `makefun bundle --repo . --out transcripts.tar.gz --muse-usage <file> --mcp none`
-   with the agent facts declared (`--provider meta --model muse-spark-1.3 --effort ...`
-   and the harness name/version). The bundle dry-run already finds both sessions.
-4. **Submit** with his wallet before the deadline: **2026-12-14 18:00 Beijing time**
-   (`makefun submit --competition token-radar-01 --repo-url <url> --commit <sha>`),
-   then claim within the claim window, confirming himself that he is not a US tax
-   resident (US persons file a W-9 instead).
-5. **Winning is not guaranteed.** The leaderboard already has 33+ entries, some with
-   fitted models and held-out validation. This entry is competitive on those terms, but
-   the judge decides.
-
 No account was registered, no wallet was connected, nothing was submitted, no money
 was spent, and nobody was contacted while building this entry.
