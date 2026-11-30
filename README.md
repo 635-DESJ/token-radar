@@ -4,71 +4,26 @@
 [![Rank](https://make.fun/badge/token-radar-01/635-DESJ/token-radar/rank.svg)](https://make.fun/bounty/token-radar-01/leaderboard)
 [![Reward](https://make.fun/badge/token-radar-01/635-DESJ/token-radar/reward.svg)](https://make.fun/bounty/token-radar-01)
 
-A radar that ranks pre-token protocols by what their launch would be worth, built from the
-sealed DefiLlama snapshot (2026-11-14, 758 protocols). Model `radar-2`.
+Token Radar estimates conditional market capitalization from the sealed DefiLlama snapshot of November 14, 2026. Open `dashboard/index.html` to explore the offline board.
 
-## What it ranks
+## Coverage
 
-- **198 rows**: all 40 watchlist slugs, plus every other pre-token protocol that passes the
-  same test (no token on record, not a wrapped / staked / bridged / exchange product).
-  138 of them sit below the $50M watchlist floor; 20 sit above the floor but outside the
-  house watchlist and are ranked by the same rule.
-- **Set aside, not ranked**: 24 live-token protocols (shown with their market caps) and
-  16 protocols that record a token the market values at $0 (dead).
+All 40 official watchlist entries are included. Additional candidates have no recorded token identifier, symbol or market cap and pass product and category filters. The 196 ranked records include 138 below the $50M watchlist floor. The separate token view displays up to 24 eligible records ordered by reported market cap. Sixteen snapshot records report a non-positive cap.
 
-## The model (fitted on the snapshot at build time, not hand-tuned)
+## Reading the board
 
-- **Value curve**: `log(market cap) = 9.1133 + 0.3940 x log(TVL)`, least squares on the 92
-  live-token protocols that are not wrapped-like and worth something. R2 0.104 — TVL
-  explains little of a token's market cap, and the dashboard says so. Leave-one-out
-  median error x3.34, so every implied value is shown with that error band.
-- **Growth and age are small priors, not fitted terms**: among live tokens, 7-day growth
-  explains almost nothing of market-cap/TVL (R2 0.017) and neither does age (R2 0.014).
-  Growth weight 0.25, maturity 0.70–1.00. Age's real signal is in the launch odds.
-- **Launch odds**: the share of comparable protocols that already has a token, by age
-  bucket x category family (26% under 180 days to 86% past 1,100 days). Leave-one-out
-  Brier 0.198 against a 0.247 base rate. Expected value = implied value x launch odds.
-  The board ranks by implied value; expected value is shown beside it.
-- **Category multipliers: tested and dropped.** Adding shrunk category residuals made the
-  leave-one-out error worse (x3.48 vs x3.34), so no category gets a multiplier.
-- **Farm plans**: six concrete steps per protocol with a cost and a time, farmed on the
-  protocol's cheapest listed chain (gas prices are stated assumptions, not snapshot
-  figures). Verdict FARM / THIN / SKIP from the whole gas bill against the capital:
-  under 5% / under 15% / the rest. 125 FARM, 46 THIN, 27 SKIP.
+The TVL curve is fitted on 92 positive-cap peers. Bounded seven-day growth and maturity adjustments produce the final estimate. In leave-one-out tests on current peer caps, the median absolute log error corresponds to a factor of 3.12 for the full formula and 3.27 for the TVL curve alone. The displayed range scales the estimate by the full-model factor. Launch-day performance is unknown.
 
-Top of the board: Steakhouse Financial ($40.5M implied, $12.1M–$135.6M band, 36% odds),
-Sentora Curator ($39.6M), Gauntlet ($33.2M), Veda ($32.6M), USDD ($28.2M).
+Peer token share measures how many protocols in a comparable cohort already have a recorded token. The peer-weighted cap multiplies this descriptive share by the implied cap. The board ranks by implied cap. For compatibility, the machine-readable fields retain their original names, `launch_odds` and `expected_value_usd`.
 
-## Build it
+Each participation plan describes a scenario to check against the project's own documentation. The gas band compares estimated transaction fees with scenario capital. Eligibility, asset support, actual fees and exit terms need confirmation.
+
+## Reproduce
+
+Use Node 22.18 or later and the competition kit's sealed input directory.
 
 ```sh
-mkdir -p out && MAKEFUN_OUTPUT_DIR=out node main.ts --input <snapshot.json|directory>
+node main.ts --input /path/to/kit/input --output out
 ```
 
-Node 22.18+ (24 works), standard library only, no install. Writes `board.json`,
-`data.js`, `dashboard/`, `screenshots/` and `dossier.json` to the output directory.
-`board.json`, `data.js` and `dossier.json` at this repo's root are the artifacts of the
-last build, kept as evidence; the scorer regenerates them from `main.ts`.
-
-## Check it
-
-```sh
-node <unpacked kit>/cli/makefun.mjs check --kit <kit> --repo . --worktree
-```
-
-Local result 2026-11-28: 4 passed (competition_open, snapshot, license_osi, entrypoint);
-the only failure is `transcripts_present`, which needs the transcript bundle (below).
-All seven sealed-scorer gate checks were verified independently against the built
-output: dashboard_files, board_file, sorted_by_value, coverage, farm_steps,
-screenshots, dossier_matches (byte-for-byte rebuild).
-
-## Files
-
-- `main.ts` — entrypoint (Node 22, stdlib only)
-- `lib/model.ts` — the model: curve fit, odds cohorts, farm plans, board builder
-- `vendor/makefun-board.ts` — make.fun's dossier library, copied byte-for-byte
-- `dashboard/index.html`, `dashboard/app.css`, `dashboard/app.js` — the static page
-  (3 files, 35,941 bytes total; the judge reads all of it, nothing is cut)
-- `screenshots/1-board.png` — the board; `2-detail.png` — rank 1 detail view;
-  `3-filtered.png` — the Lending filter (1440x900 each, 138–196 KB)
-- `LICENSE` — MIT
+Open `out/dashboard/index.html`. The build writes the board, dashboard data, screenshots and judging dossier. Session records are provided separately to the competition when submitting.

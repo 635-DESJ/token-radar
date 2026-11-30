@@ -85,7 +85,7 @@ for (const name of shots) {
 writeFileSync(join(out, 'dossier.json'), buildDossier(out, { text_max_bytes: TEXT_MAX_BYTES, screenshots: SCREENSHOT_CAPS, dashboard: { max_files: 400, max_bytes: 4_194_304 } }));
 
 process.stdout.write(
-  `token radar: ${snapshot.protocols.length} protocols, ${snapshot.watchlist.length} on the watchlist, ${board.length} rows scored (${radar.early_size} early, ${radar.outside_watchlist_size} above the floor outside the watchlist, ${radar.live_size} live set aside, ${radar.dead_size} dead)\n` +
-    `token radar: curve log(mcap) = ${fit.intercept.toFixed(4)} + ${fit.slope.toFixed(4)} log(TVL), R2 ${fit.r2.toFixed(3)}, ${fit.n_comps} comps, leave-one-out x${fit.loo_median_factor.toFixed(2)}\n` +
+  `token radar: ${snapshot.protocols.length} protocols, ${snapshot.watchlist.length} on the watchlist, ${board.length} rows scored (${radar.early_size} early, ${radar.outside_watchlist_size} above the floor outside the watchlist, ${radar.live_size} token records displayed, ${radar.dead_size} non-positive caps)\n` +
+    `token radar: curve log(mcap) = ${fit.intercept.toFixed(4)} + ${fit.slope.toFixed(4)} log(TVL), R2 ${fit.r2.toFixed(3)}, ${fit.n_comps} comps, full-formula leave-one-out x${fit.loo_median_factor.toFixed(2)}\n` +
     `token radar: wrote ${join(out, 'board.json')}, ${join(out, 'data.js')}, ${join(out, 'dashboard')} (3 files), ${join(out, 'screenshots')} (${shots.length} images) and ${join(out, 'dossier.json')}\n`,
 );
