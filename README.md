@@ -8,7 +8,7 @@ Token Radar estimates conditional market capitalization from the sealed DefiLlam
 
 ## Coverage
 
-All 40 official watchlist entries are included. Additional candidates have no recorded token identifier, symbol or market cap and pass product and category filters. The 196 ranked records include 138 below the $50M watchlist floor. The separate token view displays up to 24 eligible records ordered by reported market cap. Sixteen snapshot records report a non-positive cap.
+All 40 official watchlist entries are included. Additional candidates have no recorded token identifier, symbol or market cap and pass product and category filters. The 196 ranked records include 138 below the $50M watchlist floor. The searchable token view displays all 234 eligible records ordered by reported market cap. Sixteen snapshot records report a non-positive cap.
 
 ## Reading the board
 
@@ -27,3 +27,9 @@ node main.ts --input /path/to/kit/input --output out
 ```
 
 Open `out/dashboard/index.html`. The build writes the board, dashboard data, screenshots and judging dossier. Session records are provided separately to the competition when submitting.
+
+## Validation and participation costs
+
+The dated-cohort check partitions eligible peers by the date tracking began. The oldest two thirds of dated records train the curve, with ties at the cutoff assigned to the newer group. The dashboard reports typical factor errors for the final estimate, the unadjusted TVL curve and the median training cap. All features and cap labels come from the sealed snapshot. This check measures transfer across cohorts and does not measure future returns.
+
+The break-even column includes assumed gas, time at $15 per hour, 5% annual opportunity cost and any principal assumed spent on payment or insurance activity. Route documentation supports the activity only. Unknown payouts have no quoted market value. Additional charges, principal losses and access restrictions require a fresh quote.
