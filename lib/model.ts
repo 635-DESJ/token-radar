@@ -1,4 +1,6 @@
 // Token Radar: values and descriptive peer cohorts from one sealed snapshot.
+import routes from './routes.json' with { type: 'json' };
+type Route = { name: string; url: string; check: string; chain?: string; review?: string };
 /** The snapshot's protocol entry: exactly the ten fields the sealed input carries. */
 export interface SnapshotProtocol {
   slug: string;
@@ -31,6 +33,7 @@ export interface CurveFit {
   n_comps: number;
   loo_median_factor: number;
   curve_loo_factor: number;
+  holdout: ReturnType<typeof datedHoldout>;
   median_ratio: number;
   median_ratio_loo_factor: number;
   growth_r2: number;
@@ -55,8 +58,6 @@ export const MATURITY_RANGE = 0.3;
 export const MATURITY_HALF_LIFE_DAYS = 730;
 export const UNKNOWN_AGE_DAYS = 365;
 
-/** How many live-token protocols the Live token view carries, by market cap. */
-export const LIVE_ROWS = 24;
 
 /** One farm step: the action, what it costs, and how long it takes. */
 export interface FarmStep {
@@ -67,6 +68,12 @@ export interface FarmStep {
 
 /** A protocol's farm economics: the plan farms on its cheapest listed chain. */
 export interface FarmPlan {
+  minutes: number;
+  carry_usd: number;
+  time_usd: number;
+  consumed_usd: number;
+  break_even_usd: number;
+  source: string | null;
   chain: string;
   capital_usd: number;
   gas_per_tx_usd: number;
@@ -161,6 +168,8 @@ export interface RadarData {
   outside_watchlist_size: number;
   live_size: number;
   dead_size: number;
+  snapshot_size: number;
+  excluded_size: number;
   fit: CurveFit;
   rows: RadarRow[];
   live: LiveRow[];
@@ -355,6 +364,27 @@ export function launchOdds(p: SnapshotProtocol, asOf: string, table: OddsTable):
 }
 
 /** Fit the value curve on the snapshot's own live-token comps, with the validation numbers. */
+function datedHoldout(peers: SnapshotProtocol[], asOf: string) {
+  const dated = peers.filter(p => p.listed_at).sort((a, b) => a.listed_at!.localeCompare(b.listed_at!));
+  if (dated.length < 6) return null;
+  const cutoff = dated[Math.floor(dated.length * 2 / 3)]!.listed_at!;
+  const train = dated.filter(p => p.listed_at! < cutoff);
+  const test = dated.filter(p => p.listed_at! >= cutoff);
+  if (train.length < 3 || !test.length) return null;
+  const fit = ols(train.map(p => Math.log(p.tvl_usd)), train.map(p => Math.log(p.mcap_usd!)));
+  const base = median(train.map(p => Math.log(p.mcap_usd!)));
+  const errors = test.map(p => {
+    const prediction = impliedValue(p, asOf, { intercept: fit.a, slope: fit.b });
+    return {
+      full: Math.abs(Math.log(p.mcap_usd! / prediction.implied)),
+      curve: Math.abs(Math.log(p.mcap_usd! / prediction.curveValue)),
+      flat: Math.abs(Math.log(p.mcap_usd!) - base)
+    };
+  });
+  const factor = (key: 'full' | 'curve' | 'flat') => Math.exp(median(errors.map(e => e[key])));
+  return { cutoff, train: train.length, test: test.length, full: factor('full'), curve: factor('curve'), flat: factor('flat') };
+}
+
 export function fitCurve(snapshot: Snapshot): CurveFit {
   const comps = curveComps(snapshot);
   const xs = comps.map((p) => Math.log(p.tvl_usd));
@@ -428,6 +458,7 @@ export function fitCurve(snapshot: Snapshot): CurveFit {
     n_comps: comps.length,
     loo_median_factor: Math.exp(median(fullErrs)),
     curve_loo_factor: Math.exp(median(curveErrs)),
+    holdout: datedHoldout(comps, snapshot.as_of),
     median_ratio: median(comps.map((p) => p.mcap_usd! / p.tvl_usd)),
     median_ratio_loo_factor: Math.exp(median(ratioErrs)),
     growth_r2: growthR2,
@@ -560,14 +591,23 @@ function actionFor(p: SnapshotProtocol, capital: number, chain: string): string 
  * with the capital: classify gas cost as low (<5%), medium (<15%), or high.
  */
 export function farmPlan(p: SnapshotProtocol, age: number | null): { plan: FarmPlan; steps: FarmStep[] } {
-  const { chain, gas } = cheapestChain(p);
+  const route = (routes as Record<string, Route>)[p.slug];
+  const documentedChain = route?.chain;
+  const { chain, gas } = documentedChain && p.chains.includes(documentedChain)
+    ? { chain: documentedChain, gas: GAS_USD[documentedChain] ?? DEFAULT_GAS_USD } : cheapestChain(p);
   const capital = capitalFor(p);
   const hold = holdDaysFor(age);
   const txCount = 2 + Math.ceil(hold / 7);
   const gasTotal = Math.round(txCount * gas * 100) / 100;
   const gasShare = gasTotal / capital;
   const verdict: FarmPlan['verdict'] = gasShare < 0.05 ? 'Low gas' : gasShare < 0.15 ? 'Medium gas' : 'High gas';
-  const plan: FarmPlan = { chain, capital_usd: capital, gas_per_tx_usd: gas, tx_count: txCount, gas_total_usd: gasTotal, gas_share: gasShare, hold_days: hold, verdict };
+  const minutes = 35 + 10 * Math.ceil(hold / 7);
+  const consumed = /insurance|payment/i.test(p.category ?? '') ? capital : 0;
+  const carry = (capital - consumed) * 0.05 * hold / 365;
+  const time = minutes * 15 / 60;
+  const plan: FarmPlan = { chain, capital_usd: capital, gas_per_tx_usd: gas, tx_count: txCount, gas_total_usd: gasTotal, gas_share: gasShare, hold_days: hold, verdict,
+    minutes, carry_usd: Math.round(carry * 100) / 100, time_usd: time, consumed_usd: consumed,
+    break_even_usd: Math.ceil((gasTotal + carry + time + consumed) * 100) / 100, source: route?.url ?? null };
   const steps: FarmStep[] = [
     {
       text: `Check the official documentation for ${p.name}: confirm the supported chain, asset, program terms and exit route. Stop if any required detail is missing.`,
@@ -575,7 +615,7 @@ export function farmPlan(p: SnapshotProtocol, age: number | null): { plan: FarmP
       time: '5 minutes',
     },
     {
-      text: "Scenario to quote after checking support: " + actionFor(p, capital, chain),
+      text: route ? route.check : "Scenario to quote after checking support: " + actionFor(p, capital, chain),
       cost: `$${capital} of capital and about $${Math.max(0.01, Math.round(gas * 100) / 100)} of gas on ${chain}`,
       time: '15 minutes to set up',
     },
@@ -590,7 +630,7 @@ export function farmPlan(p: SnapshotProtocol, age: number | null): { plan: FarmP
       time: `${hold} days`,
     },
     {
-      text: `Check published reward or withdrawal terms. Quote any claim transaction separately.`,
+      text: route?.review ?? 'Check published reward or withdrawal terms. Quote any claim transaction separately.',
       cost: 'read-only check, $0 gas',
       time: '10 minutes',
     },
@@ -671,7 +711,6 @@ export function liveRows(snapshot: Snapshot): LiveRow[] {
   return snapshot.protocols
     .filter((p) => !isPreToken(p) && !isDeadToken(p) && !isWrappedLike(p))
     .sort((a, b) => (b.mcap_usd ?? 0) - (a.mcap_usd ?? 0) || b.tvl_usd - a.tvl_usd)
-    .slice(0, LIVE_ROWS)
     .map((p) => ({
       slug: p.slug,
       name: p.name,
@@ -734,6 +773,8 @@ export function buildRadar(snapshot: Snapshot): { board: BoardRow[]; radar: Rada
     outside_watchlist_size: outside,
     live_size: live.length,
     dead_size: dead,
+    snapshot_size: snapshot.protocols.length,
+    excluded_size: snapshot.protocols.length - board.length - live.length - dead,
     fit,
     rows: board.map(radarRow),
     live,
