@@ -94,3 +94,16 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
   .equation { grid-template-columns: 1fr; }
   .lede h1 { font-size: 21px; }
 }
+
+.evidence-grid { display:grid; grid-template-columns:1fr 1fr; gap:12px; margin:12px 0 4px; }
+.evidence-card { padding:14px 18px; background:var(--surface); border:1px solid var(--border); border-top:2px solid var(--accent); border-radius:10px; }
+.evidence-card h2 { font-size:14px; margin:0; }
+.evidence-value { font-size:26px; font-variant-numeric:tabular-nums; font-weight:700; margin:2px 0; }
+.evidence-card p { margin:3px 0; font-size:13px; }
+.evidence-card button { margin-top:5px; }
+.cost-audit { border-left:3px solid var(--accent); background:var(--bg); padding:8px 12px; margin:8px 0; overflow-wrap:anywhere; }
+.cost-audit p { margin:4px 0; font-size:13px; color:var(--muted); }
+.detail[open] { display:grid; grid-template-columns:minmax(0,.8fr) minmax(0,1.2fr); width:min(1120px,94vw); }
+.detail-head { grid-column:1/-1; } .detail .equation { grid-template-columns:1fr; }
+@media(max-width:760px){ .evidence-grid { grid-template-columns:1fr; } .detail[open] { display:block; } }
+.coverage-line { margin: 6px 0; color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; }

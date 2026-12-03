@@ -66,12 +66,14 @@
     var hash = window.location.hash.replace(/^#/, '');
     if (!hash) return;
     var params = new URLSearchParams(hash);
+    if (params.get('view') === 'records') state.tab = 'live';
     if (params.get('q')) state.q = params.get('q');
     if (params.get('p')) state.selected = params.get('p');
     if (params.get('category')) state.category = params.get('category');
   }
   function writeHash() {
     var params = new URLSearchParams();
+    if (state.tab === 'live') params.set('view', 'records');
     if (state.q) params.set('q', state.q);
     if (state.category !== 'all') params.set('category', state.category);
     if (state.selected) params.set('p', state.selected);
@@ -80,10 +82,12 @@
     else window.history.replaceState(null, '', window.location.pathname + window.location.search);
   }
 
+  function currentList() { return state.tab === 'live' ? DATA.live : DATA.rows; }
+
   function rows() {
     var q = state.q.trim().toLowerCase();
-    return DATA.rows.filter(function (r) {
-      if (state.category !== 'all' && r.category !== state.category) return false;
+    return currentList().filter(function (r) {
+      if (state.category !== 'all' && (r.category || 'Other') !== state.category) return false;
       if (!q) return true;
       var hay = [r.name, r.slug, r.category, (r.chains || []).join(' ')].join(' ').toLowerCase();
       return hay.indexOf(q) >= 0;
@@ -97,7 +101,7 @@
       else if (key === 'tvl') { av = a.tvl_usd; bv = b.tvl_usd; }
       else if (key === 'growth') { av = a.change_7d === null ? -Infinity : a.change_7d; bv = b.change_7d === null ? -Infinity : b.change_7d; }
       else if (key === 'age') { av = a.age_days === null ? Infinity : a.age_days; bv = b.age_days === null ? Infinity : b.age_days; }
-      else if (key === 'expected') { av = a.expected_value_usd; bv = b.expected_value_usd; }
+      else if (key === 'cost') { av = a.farm.break_even_usd; bv = b.farm.break_even_usd; }
       else if (key === 'odds') { av = a.launch_odds; bv = b.launch_odds; }
       else { av = a.implied_value_usd; bv = b.implied_value_usd; }
       if (av < bv) return -state.dir;
@@ -118,6 +122,8 @@
   }
 
   function lede() {
+    var lead = DATA.rows[0];
+    var test = FIT.holdout;
     return el('section', { class: 'lede' },
       el('div', null,
         el('h1', { text: DATA.board_size + ' candidates ranked by implied value' }),
@@ -128,32 +134,45 @@
         el('div', { class: 'fact' }, el('span', { text: 'Pre-token rows scored' }), el('b', { text: String(DATA.board_size) })),
         el('div', { class: 'fact' }, el('span', { text: 'Early rows below the floor' }), el('b', { text: String(DATA.early_size) })),
         el('div', { class: 'fact' }, el('span', { text: 'Token records displayed' }), el('b', { text: String(DATA.live_size) }))
+      ),
+      el('p', { class: 'coverage-line', text: 'Snapshot accounting · ' + DATA.snapshot_size + ' records = ' + DATA.board_size + ' ranked + ' + DATA.live_size + ' token records + ' + DATA.dead_size + ' non-positive caps + ' + DATA.excluded_size + ' other exclusions.' }),
+      el('div', { class: 'evidence-grid' },
+        el('section', { class: 'evidence-card' },
+          el('h2', { text: 'How far can the estimate miss?' }),
+          el('div', { class: 'evidence-value', text: '×' + FIT.loo_median_factor.toFixed(2) }),
+          el('p', { text: 'Median error holding out each of ' + FIT.n_comps + ' priced peers. TVL alone: ×' + FIT.curve_loo_factor.toFixed(2) + '.' }),
+          test ? el('p', { text: 'Fit on ' + test.train + ' earlier tracker listings; test on ' + test.test + ' later listings: full ×' + test.full.toFixed(2) + ', TVL alone ×' + test.curve.toFixed(2) + ', constant cap ×' + test.flat.toFixed(2) + '. Current caps in both groups.' }) : null),
+        el('section', { class: 'evidence-card' },
+          el('h2', { text: 'What does rank 1 cost to test?' }),
+          el('div', { class: 'evidence-value', text: '$' + lead.farm.break_even_usd.toFixed(2) }),
+          el('p', { text: lead.name + ' · ' + lead.farm.hold_days + ' days · $' + lead.farm.capital_usd + ' position on ' + lead.farm.chain + '.' }),
+          el('button', { type: 'button', class: 'button', text: 'Inspect the cost breakdown', onclick: function () { openDetail(lead.slug); } }))
       )
     );
   }
 
   function controls() {
-    var categories = Array.from(new Set(DATA.rows.map(function (r) { return r.category || 'Other'; }))).sort();
+    var categories = Array.from(new Set(currentList().map(function (r) { return r.category || 'Other'; }))).sort();
     var search = el('input', { type: 'search', id: 'q', placeholder: 'Search name, category or chain', value: state.q, 'aria-label': 'Search the board' });
-    search.addEventListener('input', function () { state.q = search.value; writeHash(); render(); });
+    search.addEventListener('input', function () { state.q = search.value; var caret = search.selectionStart; writeHash(); render(); var field = document.getElementById("q"); field.focus(); field.setSelectionRange(caret, caret); });
     var select = el('select', { id: 'category', 'aria-label': 'Filter by category' },
       el('option', { value: 'all', text: 'All categories' }),
       categories.map(function (c) { return el('option', { value: c, text: c, selected: c === state.category ? 'selected' : null }); })
     );
     select.addEventListener('change', function () { state.category = select.value; writeHash(); render(); });
-    var pre = el('button', { type: 'button', 'aria-pressed': state.tab === 'pre-token' ? 'true' : 'false', text: 'Pre-token', onclick: function () { state.tab = 'pre-token'; render(); } });
-    var live = el('button', { type: 'button', 'aria-pressed': state.tab === 'live' ? 'true' : 'false', text: 'Live token', onclick: function () { state.tab = 'live'; render(); } });
+    var pre = el('button', { type: 'button', 'aria-pressed': state.tab === 'pre-token' ? 'true' : 'false', text: 'Pre-token', onclick: function () { state.tab = 'pre-token'; state.category = 'all'; writeHash(); render(); } });
+    var live = el('button', { type: 'button', 'aria-pressed': state.tab === 'live' ? 'true' : 'false', text: 'Token records', onclick: function () { state.tab = 'live'; state.category = 'all'; writeHash(); render(); } });
     return el('div', { class: 'controls' },
       el('div', { class: 'field' }, el('label', { for: 'q', text: 'Search' }), search),
       el('div', { class: 'field' }, el('label', { for: 'category', text: 'Category' }), select),
       el('div', { class: 'field' }, el('span', { class: 'sub', text: 'Token status' }), el('div', { class: 'tabs' }, pre, live)),
-      el('span', { class: 'count', text: state.tab === 'pre-token' ? rows().length + ' rows shown' : DATA.live.length + ' live-token protocols' })
+      el('span', { class: 'count', text: state.tab === 'pre-token' ? rows().length + ' rows shown' : rows().length + ' token records shown' })
     );
   }
 
   function sortHeader(key, label) {
     return el('th', { scope: 'col' },
-      el('button', { type: 'button', onclick: function () { if (state.sort === key) state.dir = -state.dir; else { state.sort = key; state.dir = -1; } render(); } },
+      el('button', { type: 'button', onclick: function () { if (state.sort === key) state.dir = -state.dir; else { state.sort = key; state.dir = key === 'cost' || key === 'name' ? 1 : -1; } render(); } },
         label,
         state.sort === key ? el('span', { 'aria-hidden': 'true', text: state.dir < 0 ? ' v' : ' ^' }) : null
       )
@@ -174,7 +193,7 @@
         el('button', { class: 'button primary', type: 'button', text: 'Clear filters', onclick: function () { state.q = ''; state.category = 'all'; writeHash(); render(); } })
       ));
     }
-    var max = list[0].implied_value_usd || 1;
+    var max = Math.max.apply(null, list.map(function (r) { return r.implied_value_usd; }));
     var tbody = el('tbody');
     list.forEach(function (r) {
       var growth = r.change_7d === null ? 'n/a' : fmtPct(r.change_7d);
@@ -198,7 +217,7 @@
           el('span', { class: 'num', text: fmtUsd(r.implied_value_usd) })
         )),
         el('td', { class: 'num', text: fmtOdds(r.launch_odds) }),
-        el('td', { class: 'num', text: fmtUsd(r.expected_value_usd) }),
+        el('td', { class: 'num', text: '$' + r.farm.break_even_usd.toFixed(2) }),
         el('td', null, verdictBadge(r.farm.verdict))
       );
       tbody.appendChild(tr);
@@ -215,7 +234,7 @@
             sortHeader('age', 'Age'),
             sortHeader('implied', 'Implied value'),
             sortHeader('odds', 'Peer token share'),
-            sortHeader('expected', 'Peer-weighted cap'),
+            sortHeader('cost', 'Break-even'),
             el('th', { scope: 'col', text: 'Gas band' })
           )),
           tbody
@@ -226,7 +245,9 @@
 
   function liveTable() {
     var tbody = el('tbody');
-    DATA.live.forEach(function (r) {
+    var matches = rows();
+    if (!matches.length) return el('div', { class: 'empty' }, el('h2', { text: 'No matching token records' }), el('button', { type: 'button', class: 'button', text: 'Clear filters', onclick: function () { state.category = 'all'; state.q = ''; writeHash(); render(); } }));
+    matches.forEach(function (r) {
       tbody.appendChild(el('tr', null,
         el('td', { class: 'num', text: 'live' }),
         el('td', null, el('div', { class: 'name' }, el('b', { text: r.name }), el('span', { class: 'sub', text: (r.category || 'Other') + ' on ' + (r.chains && r.chains.length ? r.chains.slice(0, 2).join(', ') : 'an unnamed chain') }))),
@@ -237,7 +258,7 @@
       ));
     });
     return el('div', { class: 'panel' },
-      el('p', { class: 'table-note', text: 'Up to 24 eligible token records sorted by reported market cap. ' + DATA.dead_size + ' snapshot records have a non-positive reported cap.' }),
+      el('p', { class: 'table-note', text: DATA.live.length + ' token records: ' + DATA.live.filter(function (r) { return r.mcap_usd > 0; }).length + ' with a positive cap; remaining records have a token identifier only.' }),
       el('div', { class: 'table-wrap' },
         el('table', null,
           el('thead', null, el('tr', null, el('th', { scope: 'col', text: 'Status' }), el('th', { scope: 'col', text: 'Protocol' }), el('th', { scope: 'col', text: 'TVL' }), el('th', { scope: 'col', text: '7d' }), el('th', { scope: 'col', text: 'Market cap' }), el('th', { scope: 'col', text: 'Token' }))),
@@ -270,7 +291,7 @@
           el('li', null, el('b', { text: 'No launch dates. ' }), 'The model estimates a conditional cap from current peers. Launch timing is unknown.'),
           el('li', null, el('b', { text: 'Implied values are hypothetical. ' }), 'They are a fitted curve\u2019s guess, with a x' + f.loo_median_factor.toFixed(2) + ' median error. Treat the band, not the point.'),
           el('li', null, el('b', { text: 'The official watchlist is included in full.  ' }), 'Additional candidates pass category and name filters for token-related products. ' + DATA.outside_watchlist_size + ' protocols above the $50M floor sit outside the house watchlist and are ranked by the same test.'),
-          el('li', null, el('b', { text: 'Gas prices are stated assumptions. ' }), 'The snapshot names chains but carries no fees; the farm plan prices gas per chain from a table in the model and farms on each protocol\u2019s cheapest listed chain.')
+          el('li', null, el('b', { text: 'Gas prices are stated assumptions. ' }), 'The snapshot names chains but carries no fees; the farm plan prices gas per chain from a table in the model and prefers a documented chain and otherwise uses a low-cost listed chain.')
         )
       )
     );
@@ -321,7 +342,11 @@
         el('span', null, 'Gas share ', el('b', { text: (farm.gas_share * 100).toFixed(1) + '%' })),
         el('span', null, 'Hold ', el('b', { text: farm.hold_days + ' days' }))
       ),
-      el('p', { class: 'sub', text: 'Gas bands compare estimated gas with scenario capital: low below 5%, medium below 15%, high otherwise. Rewards, time, slippage and loss of principal are outside this estimate. The plan farms on the protocol\u2019s cheapest listed chain.' }),
+      el('p', { class: 'sub', text: 'Gas bands compare estimated gas with scenario capital: low below 5%, medium below 15%, high otherwise. Rewards, time, slippage and loss of principal are outside this estimate. The scenario uses a documented chain where available, otherwise the lowest assumed gas cost among listed chains.' }),
+      el('div', { class: 'cost-audit' },
+        el('strong', { text: 'Break-even gross reward: $' + farm.break_even_usd.toFixed(2) }),
+        el('p', { text: 'Gas $' + farm.gas_total_usd.toFixed(2) + ' + time $' + farm.time_usd.toFixed(2) + ' (' + farm.minutes + ' min at $15/h) + capital cost $' + farm.carry_usd.toFixed(2) + ' (5% annual) + assumed principal spent $' + farm.consumed_usd.toFixed(2) + '. Add actual bridge, slippage, claim fees or losses.' }),
+        el('p', { text: farm.source ? 'Activity documentation: ' + farm.source : 'Category-based scenario. Confirm the contract, supported asset and exit terms before funding.' })),
       el('ol', { class: 'steps' }, steps.map(function (s) {
         var at = s.indexOf(' Cost: ');
         var action = at >= 0 ? s.slice(0, at) : s;
